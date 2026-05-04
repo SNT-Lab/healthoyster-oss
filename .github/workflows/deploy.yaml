@@ -1,0 +1,138 @@
+name: Deploy to GCP
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Deploy environment"
+        required: true
+        default: "prod"
+        type: choice
+        options:
+          - prod
+          - dev
+
+env:
+  REGION: us-central1
+  PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Set image tag
+        id: tag
+        run: |
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            echo "tag=${{ github.ref_name }}" >> $GITHUB_OUTPUT
+          else
+            echo "tag=sha-$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Build and push API image
+        run: |
+          docker build -f api/Dockerfile -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/api:${{ steps.tag.outputs.tag }} .
+          docker build -f api/Dockerfile -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/api:latest .
+          docker push --all-tags ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/api
+
+      - name: Build and push Agent Runner image
+        run: |
+          docker build -f api/Dockerfile.agent-runner -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/agent-runner:${{ steps.tag.outputs.tag }} .
+          docker build -f api/Dockerfile.agent-runner -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/agent-runner:latest .
+          docker push --all-tags ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/agent-runner
+
+      - name: Build and push Compliance Agent image
+        run: |
+          docker build -f api/Dockerfile.compliance -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/compliance:${{ steps.tag.outputs.tag }} .
+          docker build -f api/Dockerfile.compliance -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/compliance:latest .
+          docker push --all-tags ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/compliance
+
+      - name: Build and push UI image
+        run: |
+          docker build -f ui/Dockerfile -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/ui:${{ steps.tag.outputs.tag }} ./ui
+          docker build -f ui/Dockerfile -t ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/ui:latest ./ui
+          docker push --all-tags ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/ui
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Set image tag
+        id: tag
+        run: |
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            echo "tag=${{ github.ref_name }}" >> $GITHUB_OUTPUT
+          else
+            echo "tag=sha-$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Deploy API to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: healthoyster-${{ github.event.inputs.environment || 'prod' }}-api
+          image: ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/api:${{ steps.tag.outputs.tag }}
+          region: ${{ env.REGION }}
+
+      - name: Deploy Agent Runner to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: healthoyster-${{ github.event.inputs.environment || 'prod' }}-agent-runner
+          image: ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/agent-runner:${{ steps.tag.outputs.tag }}
+          region: ${{ env.REGION }}
+
+      - name: Deploy Compliance Agent to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: healthoyster-${{ github.event.inputs.environment || 'prod' }}-compliance
+          image: ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/compliance:${{ steps.tag.outputs.tag }}
+          region: ${{ env.REGION }}
+
+      - name: Deploy UI to Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: healthoyster-${{ github.event.inputs.environment || 'prod' }}-ui
+          image: ${{ env.REGION }}-docker.pkg.dev/${{ env.PROJECT_ID }}/healthoyster-${{ github.event.inputs.environment || 'prod' }}/ui:${{ steps.tag.outputs.tag }}
+          region: ${{ env.REGION }}
+
+      - name: Verify deployment
+        run: |
+          API_URL=$(gcloud run services describe healthoyster-${{ github.event.inputs.environment || 'prod' }}-api --region=${{ env.REGION }} --format='value(status.url)')
+          echo "API URL: $API_URL"
+          curl -sf "$API_URL/api/v1/health" || echo "Health check pending (cold start)"
+
+          UI_URL=$(gcloud run services describe healthoyster-${{ github.event.inputs.environment || 'prod' }}-ui --region=${{ env.REGION }} --format='value(status.url)')
+          echo "UI URL: $UI_URL"

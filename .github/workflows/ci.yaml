@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ruff
+        run: pip install ruff
+
+      - name: Lint
+        run: ruff check api/ agents/ evals/
+
+      - name: Format check
+        run: ruff format --check api/ agents/ evals/
+
+  test:
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          pip install -r api/requirements.txt
+          pip install pytest
+
+      - name: Run evaluation tests
+        run: python -m pytest evals/ -v --tb=short
+
+  docker-build:
+    runs-on: ubuntu-latest
+    needs: lint
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build API image
+        run: docker build -f api/Dockerfile -t healthclaw-api:test .
+
+      - name: Build Agent Runner image
+        run: docker build -f api/Dockerfile.agent-runner -t healthclaw-agent-runner:test .
+
+      - name: Build Compliance Agent image
+        run: docker build -f api/Dockerfile.compliance -t healthclaw-compliance:test .
+
+      - name: Build Init image
+        run: docker build -f api/Dockerfile.init -t healthclaw-init:test .
+
+      - name: Build UI image
+        run: docker build -f ui/Dockerfile -t healthclaw-ui:test ./ui

@@ -1,0 +1,16 @@
+FROM python:3.12-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+RUN pip install --no-cache-dir sqlalchemy[asyncio] asyncpg pyyaml
+
+COPY api/src/ ./src/
+COPY scripts/generate_keys.sh ./generate_keys.sh
+RUN chmod +x ./generate_keys.sh
+
+COPY scripts/init_entrypoint.sh ./init_entrypoint.sh
+RUN chmod +x ./init_entrypoint.sh
+
+CMD ["./init_entrypoint.sh"]

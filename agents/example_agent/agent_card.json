@@ -1,0 +1,14 @@
+{
+  "name": "example_agent",
+  "description": "A minimal example agent that demonstrates the HealthOyster agent pattern. Replace this with your own logic.",
+  "version": "1.0.0",
+  "skills": [
+    {
+      "name": "example_skill",
+      "description": "An example skill — replace with your domain-specific capability",
+      "tags": ["example", "template"]
+    }
+  ],
+  "tags": ["example", "template"],
+  "mode": "demo"
+}

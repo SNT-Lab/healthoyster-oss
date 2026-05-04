@@ -1,0 +1,18 @@
+platform:
+  audit_logging: always_on
+  minimum_retention_years: 7
+  require_agent_identity: true
+  require_signed_messages: true
+
+global_denied_fields:
+  - ssn
+  - social_security_number
+  - credit_card_number
+  - bank_account_number
+  - drivers_license_number
+
+global_denied_tools: []
+
+max_timeout_seconds: 120
+max_retries: 5
+default_on_failure: escalate_to_human

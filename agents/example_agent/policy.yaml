@@ -1,0 +1,26 @@
+agent:
+  name: example_agent
+  role: example
+
+  # List the tool names this agent is permitted to call.
+  # The compliance engine will block any tool call not on this list.
+  allowed_tools:
+    - example_tool
+
+  # PHI / PII fields this agent may read from the task input.
+  allowed_data_fields:
+    - patient_id
+    - task_description
+
+  # Fields that must never appear in this agent's input or output.
+  denied_data_fields:
+    - ssn
+    - insurance_id
+    - full_address
+    - billing_info
+
+  max_data_scope: minimum_necessary
+  mcp_external_access: false
+  timeout_seconds: 30
+  max_retries: 2
+  on_failure: escalate_to_human
