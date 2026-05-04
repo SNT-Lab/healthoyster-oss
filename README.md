@@ -2,7 +2,7 @@
 
 **Compliance-native AI agent orchestration for healthcare.**
 
-HealthOyster is an open-source platform for building, running, and auditing AI agents in HIPAA-compliant environments. It enforces policy at every step, keeps a tamper-evident audit trail, and isolates agents from each other and from the database — so you can ship AI-powered clinical workflows with confidence.
+HealthOyster is an open-source platform for building, running, and auditing AI agents in HIPAA-ready environments. It enforces policy at every step, keeps a tamper-evident audit trail, and isolates agents from each other and from the database — so you can ship AI-powered clinical workflows.
 
 ---
 
